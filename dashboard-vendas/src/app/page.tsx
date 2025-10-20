@@ -4,7 +4,9 @@ import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { TrendingUp, Users, MapPin, Package, Send, Bot, User, Loader2 } from 'lucide-react';
+import { TrendingUp, Users, MapPin, Package, Menu, LayoutDashboard, Bot, Send, Loader2, User } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 // Dados estáticos como fallback
 const staticData = {
@@ -201,7 +203,7 @@ Olá! Analisei sua pergunta sobre **"${message}"** com base nos dados de vendas 
     });
   };
 
-  return (
+    return (
     <Card className="h-[600px] flex flex-col">
       <CardHeader className="pb-3">
         <div className="flex items-center gap-2">
@@ -231,8 +233,8 @@ Olá! Analisei sua pergunta sobre **"${message}"** com base nos dados de vendas 
                 <p className="text-xs">• Comparar performance por região</p>
                 <p className="text-xs">• Sugerir estratégias de crescimento</p>
                 <p className="text-xs">• Gerar insights personalizados</p>
-              </div>
-            </div>
+        </div>
+      </div>
           ) : (
             messages.map((message) => (
               <div
@@ -289,8 +291,8 @@ Olá! Analisei sua pergunta sobre **"${message}"** com base nos dados de vendas 
                       </div>
                     </div>
                   </div>
-                </div>
-              </div>
+        </div>
+      </div>
             ))
           )}
           
@@ -333,7 +335,7 @@ Olá! Analisei sua pergunta sobre **"${message}"** com base nos dados de vendas 
             >
               <Send className="h-4 w-4" />
             </Button>
-          </div>
+      </div>
           
           <div className="mt-2 text-xs text-muted-foreground">
             💡 Exemplos: "Qual produto vendeu mais?", "Como foi o desempenho em janeiro?", "Mostre análise por região"
@@ -349,6 +351,13 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [dataSource, setDataSource] = useState('static');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [activeView, setActiveView] = useState<'dashboard'>('dashboard');
+  const [insights, setInsights] = useState([]);
+  const [insightsProvider, setInsightsProvider] = useState<'local' | 'openrouter' | null>(null);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -372,9 +381,24 @@ export default function Dashboard() {
     fetchData();
   }, []);
 
-  return (
-    <div className="min-h-screen bg-background">
-      <div className="container mx-auto px-4 py-8">
+  useEffect(() => {
+    const fetchInsights = async () => {
+      try {
+        const res = await fetch('/api/insights');
+        if (!res.ok) throw new Error('Erro ao carregar insights');
+        const json = await res.json();
+        setInsights(json.insights || []);
+        setInsightsProvider(json.provider || 'local');
+      } catch (e) {
+        setInsights([]);
+        setInsightsProvider(null);
+      }
+    };
+    fetchInsights();
+  }, []);
+
+  const renderDashboard = () => (
+    <>
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-4xl font-bold text-foreground mb-2">
@@ -383,74 +407,57 @@ export default function Dashboard() {
           <p className="text-muted-foreground text-lg">
             Análise completa do desempenho comercial em tempo real
           </p>
-          <div className="mt-2">
-            <span className={`px-2 py-1 rounded text-xs ${
-              dataSource === 'api' 
-                ? 'bg-green-100 text-green-800' 
-                : 'bg-yellow-100 text-yellow-800'
-            }`}>
-              {dataSource === 'api' ? '✅ Dados da API' : '⚠️ Dados Estáticos'}
-            </span>
-          </div>
+        <div className="mt-2">
+          <span className={`px-2 py-1 rounded text-xs ${
+            dataSource === 'api' 
+              ? 'bg-green-100 text-green-800' 
+              : 'bg-yellow-100 text-yellow-800'
+          }`}>
+            {dataSource === 'api' ? '✅ Dados da API' : '⚠️ Dados Estáticos'}
+          </span>
+        </div>
         </div>
 
-        {/* Stats Cards */}
+      {/* Indicadores principais */}
         <div className="mb-8">
-          <h2 className="text-2xl font-bold text-foreground mb-4">
-            📈 Indicadores Principais
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <h2 className="text-2xl font-bold text-foreground mb-4">📈 Indicadores Principais</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center gap-2">
                   <TrendingUp className="h-4 w-4" />
-                  Receita Total
+                Receita Total
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-bold text-green-600">
-                  R$ {data.receitaTotal.toLocaleString('pt-BR')}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  em 2025
-                </p>
+              <p className="text-2xl font-bold text-green-600">R$ {data.receitaTotal.toLocaleString('pt-BR')}</p>
+              <p className="text-xs text-muted-foreground">em 2025</p>
               </CardContent>
             </Card>
-
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center gap-2">
                   <Users className="h-4 w-4" />
-                  Total de Vendas
+                Total de Vendas
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-bold">
-                  {data.totalVendas.toLocaleString()}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  transações
-                </p>
+              <p className="text-2xl font-bold">{data.totalVendas.toLocaleString()}</p>
+              <p className="text-xs text-muted-foreground">transações</p>
               </CardContent>
             </Card>
-
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center gap-2">
                   <MapPin className="h-4 w-4" />
-                  Ticket Médio
+                Ticket Médio
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-bold">
-                  R$ {data.mediaPorVenda.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  por venda
-                </p>
+              <p className="text-2xl font-bold">R$ {data.mediaPorVenda.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+              <p className="text-xs text-muted-foreground">por venda</p>
               </CardContent>
             </Card>
-
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center gap-2">
@@ -459,66 +466,54 @@ export default function Dashboard() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-bold">
-                  {data.topProdutos.length}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  categorias
-                </p>
-              </CardContent>
-            </Card>
-          </div>
+              <p className="text-2xl font-bold">{data.topProdutos.length}</p>
+              <p className="text-xs text-muted-foreground">categorias</p>
+            </CardContent>
+          </Card>
         </div>
+      </div>
 
-        {/* Top Produtos */}
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-foreground mb-4">
-            🏆 Top Produtos
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Produtos por Receita</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  {data.topProdutos.map((produto, index) => (
-                    <div key={index} className="flex justify-between items-center">
-                      <span className="text-sm">{produto.produto}</span>
-                      <span className="font-medium">
-                        R$ {produto.receita.toLocaleString('pt-BR')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Vendas por Região</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  {data.vendasPorRegiao.map((regiao, index) => (
-                    <div key={index} className="flex justify-between items-center">
-                      <span className="text-sm">{regiao.regiao}</span>
-                      <span className="font-medium">
-                        R$ {regiao.receita.toLocaleString('pt-BR')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+      {/* Top Produtos e Vendas por Região */}
+      <div className="mb-8">
+        <h2 className="text-2xl font-bold text-foreground mb-4">🏆 Destaques</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Produtos por Receita</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {data.topProdutos.map((produto, index) => (
+                  <div key={index} className="flex justify-between items-center">
+                    <span className="text-sm">{produto.produto}</span>
+                    <span className="font-medium">R$ {produto.receita.toLocaleString('pt-BR')}</span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Vendas por Região</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {data.vendasPorRegiao.map((regiao, index) => (
+                  <div key={index} className="flex justify-between items-center">
+                    <span className="text-sm">{regiao.regiao}</span>
+                    <span className="font-medium">R$ {regiao.receita.toLocaleString('pt-BR')}</span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
         </div>
+      </div>
 
-        {/* Vendas por Mês */}
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-foreground mb-4">
-            📅 Vendas por Mês
-          </h2>
+      {/* Vendas por Mês e Categoria */}
+      <div className="mb-8">
+        <h2 className="text-2xl font-bold text-foreground mb-4">📊 Análises</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <Card>
             <CardHeader>
               <CardTitle>Performance Mensal</CardTitle>
@@ -528,21 +523,12 @@ export default function Dashboard() {
                 {data.vendasPorMes.map((mes, index) => (
                   <div key={index} className="flex justify-between items-center">
                     <span className="text-sm capitalize">{mes.mes}</span>
-                    <span className="font-medium">
-                      R$ {mes.receita.toLocaleString('pt-BR')}
-                    </span>
+                    <span className="font-medium">R$ {mes.receita.toLocaleString('pt-BR')}</span>
                   </div>
                 ))}
               </div>
             </CardContent>
           </Card>
-        </div>
-
-        {/* Vendas por Categoria */}
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-foreground mb-4">
-            📂 Vendas por Categoria
-          </h2>
           <Card>
             <CardHeader>
               <CardTitle>Performance por Categoria</CardTitle>
@@ -552,44 +538,186 @@ export default function Dashboard() {
                 {data.vendasPorCategoria.map((categoria, index) => (
                   <div key={index} className="flex justify-between items-center">
                     <span className="text-sm">{categoria.categoria}</span>
-                    <span className="font-medium">
-                      R$ {categoria.receita.toLocaleString('pt-BR')}
-                    </span>
+                    <span className="font-medium">R$ {categoria.receita.toLocaleString('pt-BR')}</span>
                   </div>
                 ))}
               </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Chatbot Section */}
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-foreground mb-4">
-            🤖 Dr. Alpha Analytics - Chat Inteligente
-          </h2>
-          <p className="text-muted-foreground mb-6">
-            Converse com nosso analista de vendas especializado. Faça perguntas, obtenha insights em tempo real e explore seus dados.
-          </p>
-          <ChatbotInterface data={data} />
-        </div>
-
-        {/* Status */}
-        <div className="mt-12 pt-8 border-t border-border">
-          <div className="text-center">
-            <p className="text-sm text-muted-foreground">
-              ✅ Dashboard funcionando perfeitamente! 
-              {dataSource === 'api' ? ' (Dados da API)' : ' (Dados estáticos como fallback)'}
-            </p>
-            {error && (
-              <p className="text-xs text-yellow-600 mt-1">
-                Erro na API: {error} - Usando dados estáticos
-              </p>
-            )}
-            <p className="text-xs text-muted-foreground mt-2">
-              Sistema otimizado com cache inteligente e carregamento instantâneo
-            </p>
+              </CardContent>
+            </Card>
           </div>
         </div>
+
+      {/* Rodapé */}
+      <div className="mt-12 pt-8 border-t border-border">
+        <div className="text-center">
+          <p className="text-sm text-muted-foreground">
+            ✅ Dashboard funcionando perfeitamente! {dataSource === 'api' ? ' (Dados da API)' : ' (Dados estáticos como fallback)'}
+          </p>
+          {error && (
+            <p className="text-xs text-yellow-600 mt-1">Erro na API: {error} - Usando dados estáticos</p>
+          )}
+        </div>
+      </div>
+
+      {/* Insights por IA */}
+      <div className="mb-8">
+        <h2 className="text-2xl font-bold text-foreground mb-2">🧠 Insights (IA)</h2>
+        <p className="text-xs text-muted-foreground mb-3">
+          Fonte: {insightsProvider ? (insightsProvider === 'openrouter' ? 'IA (OpenRouter)' : 'Análise Local') : 'Indisponível'}
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {insights.length === 0 ? (
+            <Card>
+              <CardContent className="py-6">
+                <p className="text-sm text-muted-foreground">Sem insights disponíveis no momento.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            insights.map((ins: any, idx: number) => (
+              <Card key={idx}>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium">{ins.title}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  <p className="text-sm">{ins.summary}</p>
+                  <div className="text-xs text-muted-foreground">Impacto: {ins.impact} • Confiança: {(ins.confidence * 100).toFixed(0)}%</div>
+                  <div className="text-xs">
+                    Métrica: <span className="font-medium">{ins.metric}</span>
+                  </div>
+                  {Array.isArray(ins.recommendations) && ins.recommendations.length > 0 && (
+                    <ul className="list-disc list-inside text-sm space-y-1">
+                      {ins.recommendations.map((rec: string, i: number) => (
+                        <li key={i}>{rec}</li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Chat (IA) */}
+      <div className="mb-8">
+        <h2 className="text-2xl font-bold text-foreground mb-2">💬 Chat (IA)</h2>
+        <p className="text-xs text-muted-foreground mb-3">Faça perguntas sobre os dados de 2025.</p>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <Bot className="h-4 w-4" /> Dr. Alpha Analytics
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4">
+            <div className="h-72 overflow-y-auto space-y-3 mb-4 border rounded-md p-3 bg-background">
+              {chatMessages.length === 0 ? (
+                <div className="text-sm text-muted-foreground">Comece a conversa fazendo uma pergunta.</div>
+              ) : (
+                chatMessages.map((m, i) => (
+                  <div key={i} className={`flex ${m.isUser ? 'justify-end' : 'justify-start'}`}>
+                    <div className={`max-w-[85%] rounded-lg px-3 py-2 ${m.isUser ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+                      <div className="flex items-start gap-2">
+                        {!m.isUser ? (
+                          <div className="w-5 h-5 bg-primary rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
+                            <Bot className="h-3 w-3 text-primary-foreground" />
+                          </div>
+                        ) : (
+                          <div className="w-5 h-5 bg-primary-foreground rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
+                            <User className="h-3 w-3 text-primary" />
+                          </div>
+                        )}
+                        <div className="prose prose-sm max-w-none text-foreground">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+              {chatLoading && (
+                <div className="flex justify-start">
+                  <div className="bg-muted rounded-lg px-3 py-2 max-w-[85%]">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Analisando os dados...
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Pergunte ao Dr. Alpha Analytics..."
+                disabled={chatLoading}
+              />
+              <Button
+                onClick={async () => {
+                  if (!chatInput.trim() || chatLoading) return;
+                  const userMsg = { content: chatInput, isUser: true };
+                  setChatMessages((prev) => [...prev, userMsg]);
+                  setChatInput('');
+                  setChatLoading(true);
+                  try {
+                    const res = await fetch('/api/chat', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ message: userMsg.content })
+                    });
+                    if (!res.ok) throw new Error('Erro ao consultar o chat');
+                    const json = await res.json();
+                    const botMsg = { content: json.response, isUser: false };
+                    setChatMessages((prev) => [...prev, botMsg]);
+                  } catch (e: any) {
+                    const errMsg = { content: `**Erro:** ${e?.message || 'Falha desconhecida'}`, isUser: false };
+                    setChatMessages((prev) => [...prev, errMsg]);
+                  } finally {
+                    setChatLoading(false);
+                  }
+                }}
+                disabled={!chatInput.trim() || chatLoading}
+              >
+                <Send className="h-4 w-4" />
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </>
+  );
+
+  // Bot view removida
+  const renderBot = () => null;
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="flex mx-auto w-full max-w-[1400px]">
+        {/* Sidebar */}
+        <aside className={`${isSidebarOpen ? 'w-64' : 'w-14'} transition-all duration-200 border-r border-border min-h-screen p-4 sticky top-0 hidden md:block`}>
+          <div className="flex items-center justify-between mb-6">
+            <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="p-2 rounded hover:bg-muted">
+              <Menu className="h-5 w-5" />
+            </button>
+          </div>
+          <nav className="space-y-2">
+            <button
+              onClick={() => setActiveView('dashboard')}
+              className={`w-full flex items-center gap-2 px-3 py-2 rounded text-sm ${activeView === 'dashboard' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+              title="Dashboard"
+            >
+              <LayoutDashboard className="h-4 w-4" />
+              {isSidebarOpen && <span>Dashboard</span>}
+            </button>
+            {/* Bot option removed */}
+          </nav>
+        </aside>
+
+        {/* Content */}
+        <main className="flex-1">
+          <div className="px-3 sm:px-4 md:px-6 lg:px-8 py-6 md:py-8">
+            {activeView === 'dashboard' ? renderDashboard() : renderBot()}
+          </div>
+        </main>
       </div>
     </div>
   );

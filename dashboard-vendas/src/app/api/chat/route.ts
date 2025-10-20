@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { loadVendasData, calculateDashboardStats, DashboardStats } from '@/lib/data-analysis';
 import { DataCache, CACHE_KEY } from '@/lib/cache';
 
-const OPENROUTER_API_KEY = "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";
+// Use somente variável de ambiente em produção
+const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || "";
 
 function generateIntelligentResponse(message: string, stats: DashboardStats): string {
   const lowerMessage = message.toLowerCase();
@@ -140,24 +141,24 @@ export async function POST(request: NextRequest) {
     }
 
     // Gera resumo dos dados para o contexto
-    const resumoDados = `
+  const resumoDados = `
 DADOS DE VENDAS ALPHA INSIGHTS (2025):
 
-💰 RECEITA TOTAL: R$ ${stats.receitaTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+💰 RECEITA TOTAL: ${stats.receitaTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
 📦 TOTAL DE VENDAS: ${stats.totalVendas.toLocaleString('pt-BR')} transações
-📊 MÉDIA POR VENDA: R$ ${stats.mediaPorVenda.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+📊 MÉDIA POR VENDA: ${stats.mediaPorVenda.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
 
 🏆 TOP PRODUTOS POR RECEITA:
-${stats.topProdutos.map((p, i) => `${i + 1}. ${p.produto}: R$ ${p.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
+${stats.topProdutos.map((p, i) => `${i + 1}. ${p.produto}: ${p.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
 
 🌍 VENDAS POR REGIÃO:
-${stats.vendasPorRegiao.map(r => `- ${r.regiao}: R$ ${r.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
+${stats.vendasPorRegiao.map(r => `- ${r.regiao}: ${r.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
 
 📅 VENDAS POR MÊS:
-${stats.vendasPorMes.map(m => `- ${m.mes}: R$ ${m.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
+${stats.vendasPorMes.map(m => `- ${m.mes}: ${m.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
 
 📂 CATEGORIAS:
-${stats.vendasPorCategoria.map(c => `- ${c.categoria}: R$ ${c.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
+${stats.vendasPorCategoria.map(c => `- ${c.categoria}: ${c.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
     `;
 
     // Prepara o contexto para a IA
@@ -223,12 +224,53 @@ Comportamento esperado:
 - Sempre deixe prazos e períodos bem explícitos para o usuário.
     `;
 
-    // Gera resposta inteligente baseada nos dados (fallback)
-    const resposta = generateIntelligentResponse(message, stats);
+    // Primeiro tenta usar OpenRouter para gerar a resposta com o contexto completo
+    try {
+      if (!OPENROUTER_API_KEY) {
+        throw new Error('OPENROUTER_API_KEY ausente');
+      }
 
-    return NextResponse.json({ 
+      const orResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://localhost',
+          'X-Title': 'Bot Consultor de planilha'
+        },
+        body: JSON.stringify({
+          model: 'deepseek/deepseek-chat-v3.1:free',
+          messages: [
+            { role: 'user', content: contexto }
+          ]
+        })
+      });
+
+      if (orResponse.ok) {
+        const json = await orResponse.json();
+        const content = json?.choices?.[0]?.message?.content;
+        if (content && typeof content === 'string') {
+          return NextResponse.json({
+            response: content,
+            timestamp: new Date().toISOString(),
+            provider: 'openrouter'
+          });
+        }
+      } else {
+        // Loga erro do provedor sem quebrar a experiência do usuário
+        const errText = await orResponse.text();
+        console.warn('OpenRouter error:', errText);
+      }
+    } catch (orError) {
+      console.warn('Falha ao consultar OpenRouter, usando fallback local:', orError);
+    }
+
+    // Fallback local baseado em regras
+    const resposta = generateIntelligentResponse(message, stats);
+    return NextResponse.json({
       response: resposta,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      provider: 'local'
     });
 
   } catch (error) {

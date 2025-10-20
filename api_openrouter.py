@@ -1,8 +1,9 @@
+import os
 from openai import OpenAI
 
 client = OpenAI(
   base_url="https://openrouter.ai/api/v1",
-  api_key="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",
+  api_key=os.getenv("OPENROUTER_API_KEY", ""),
 )
 
 def consultar_ia(mensagem):
