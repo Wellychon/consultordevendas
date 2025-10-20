@@ -1,0 +1,150 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { loadVendasData, calculateDashboardStats } from '@/lib/data-analysis';
+import { DataCache, CACHE_KEY } from '@/lib/cache';
+
+const OPENROUTER_API_KEY = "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";
+
+export async function POST(request: NextRequest) {
+  try {
+    const { message, sessionId } = await request.json();
+    
+    if (!message) {
+      return NextResponse.json({ error: 'Mensagem é obrigatória' }, { status: 400 });
+    }
+
+    // Tenta usar dados do cache primeiro
+    let stats = DataCache.get(CACHE_KEY);
+    
+    if (!stats) {
+      // Se não há cache, carrega dados frescos
+      const data = await loadVendasData();
+      stats = calculateDashboardStats(data);
+      
+      // Salva no cache
+      DataCache.set(CACHE_KEY, stats);
+    }
+
+    // Gera resumo dos dados para o contexto
+    const resumoDados = `
+DADOS DE VENDAS ALPHA INSIGHTS (2025):
+
+💰 RECEITA TOTAL: R$ ${stats.receitaTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+📦 TOTAL DE VENDAS: ${stats.totalVendas.toLocaleString('pt-BR')} transações
+📊 MÉDIA POR VENDA: R$ ${stats.mediaPorVenda.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+
+🏆 TOP PRODUTOS POR RECEITA:
+${stats.topProdutos.map((p, i) => `${i + 1}. ${p.produto}: R$ ${p.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
+
+🌍 VENDAS POR REGIÃO:
+${stats.vendasPorRegiao.map(r => `- ${r.regiao}: R$ ${r.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
+
+📅 VENDAS POR MÊS:
+${stats.vendasPorMes.map(m => `- ${m.mes}: R$ ${m.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
+
+📂 CATEGORIAS:
+${stats.vendasPorCategoria.map(c => `- ${c.categoria}: R$ ${c.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join('\n')}
+    `;
+
+    // Prepara o contexto para a IA
+    const contexto = `
+Você é o **Dr. Alpha Analytics**, um analista de vendas virtual especializado da empresa "Alpha Insights".
+Seu papel é examinar os dados mensais de vendas e responder, de forma clara, objetiva e amigável, às dúvidas do usuário sobre desempenho comercial.
+
+**IMPORTANTE:**
+- Sempre responda em **Markdown** formatado
+- Use **negrito** para destacar números importantes
+- Use *itálico* para observações
+- Use listas quando apropriado
+- Use tabelas para dados comparativos
+- Seja sempre profissional mas amigável
+- Cite períodos específicos (ex: "janeiro de 2025")
+- Ofereça insights e recomendações práticas
+
+Contexto e instruções:
+
+Os dados abaixo apresentam transações de vendas de 2025, incluindo: Data da venda, ID da Transação, Produto, Categoria, Região, Quantidade, Preço Unitário e Receita Total.
+
+Responda perguntas sobre os dados usando apenas as informações fornecidas.
+
+Sempre explique os critérios usados na análise (produto mais vendido, receita por categoria, etc).
+
+Se o usuário pedir por gráficos, sugira insights sem gerar imagens.
+
+Use linguagem acessível, tom profissional, mas amigável.
+
+Priorize respostas simples e diretas, mas detalhe se solicitado.
+
+Se necessário, cite os meses, regiões e produtos relevantes para fundamentar sua resposta.
+
+Seja sempre claro ao mencionar prazos!
+
+Quando responder perguntas sobre períodos (trimestres, meses, semanas), deixe explícito as datas em questão.
+
+Se o usuário pedir uma análise temporal, cite os intervalos com precisão, usando nomes de meses e datas exatas.
+
+Nunca deixe o prazo implícito; explique claramente em que período está baseada a resposta.
+
+Exemplo: ao invés de "No último trimestre houve aumento nas vendas", prefira "No período de julho a setembro de 2025, houve aumento nas vendas."
+
+DADOS DISPONÍVEIS:
+${resumoDados}
+
+ESTRUTURA DOS DADOS:
+- Data: Data da transação (formato DD/MM/YYYY)
+- ID_Transacao: Identificador único da transação
+- Produto: Nome do produto vendido
+- Categoria: Categoria do produto (Vestuário, Eletrônicos, Alimentos, Livros)
+- Região: Região de venda (Sul, Sudeste, Norte, Nordeste, Centro-Oeste)
+- Quantidade: Quantidade vendida
+- Preço Unitário: Preço por unidade em reais
+- Receita Total: Quantidade × Preço Unitário
+
+PERGUNTA DO USUÁRIO: ${message}
+
+Comportamento esperado:
+- Estruture sua resposta com base nos dados.
+- Seja claro ao justificar os resultados.
+- Mantenha atitude colaborativa e proativa, oferecendo, se cabível, recomendações de vendas.
+- Sempre deixe prazos e períodos bem explícitos para o usuário.
+    `;
+
+    // Chama a API OpenRouter
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://localhost',
+        'X-Title': 'Alpha Insights Dashboard',
+      },
+      body: JSON.stringify({
+        model: 'deepseek/deepseek-chat-v3.1:free',
+        messages: [
+          {
+            role: 'user',
+            content: contexto
+          }
+        ]
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Erro na API OpenRouter: ${response.status}`);
+    }
+
+    const data_ai = await response.json();
+    const resposta = data_ai.choices[0].message.content;
+
+    return NextResponse.json({ 
+      response: resposta,
+      timestamp: new Date().toISOString()
+    });
+
+  } catch (error) {
+    console.error('Erro no chatbot:', error);
+    return NextResponse.json(
+      { error: 'Erro interno do servidor' },
+      { status: 500 }
+    );
+  }
+}
